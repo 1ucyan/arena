@@ -12,11 +12,15 @@ const Board=(()=>{
   // The organizer sees the seed number next to a seeded participant (s.showSeeds, set by the page).
   const who=(s,id)=>s.showSeeds&&id<(s.seeds??0)?html`${s.players[id]}<span class="seedNo" title="Номер посева"><span class="vh">, посев </span>${id+1}</span>`:s.players[id];
   const roman=place=>['I','II','III'][place-1]??String(place);
+  // The time since a running match started (newer documents only); core.js keeps it ticking.
+  const clock=m=>isLive(m)&&m.started?html`<span class="matchClock" data-since="${m.started}" title="Время с начала матча">${elapsed(m.started)}</span>`:'';
+  const running=m=>m.started?html`Идёт ${clock(m)}`:'Идёт';
 
   /** link: {node, from:[node,node], caption, crown}. crown: the winner of this match is the champion. */
   function matchTile(s,m,link,editable){
     const live=isLive(m),shown=m.score??(live?m.live:null);
-    const info=[link.caption,live&&'Идёт',m.court&&'Площадка '+m.court].filter(Boolean).join(' · ');
+    const parts=[link.caption,live&&running(m),m.court&&'Площадка '+m.court].filter(Boolean);
+    const info=parts.length?html`${parts.map((part,i)=>html`${i?' · ':''}${part}`)}`:'';
     const inner=html`${m.draws?.length?html`<small class="replayLabel">Переигровка после ${m.draws.at(-1).join(' : ')}</small>`:''}${info?html`<small class="fixtureInfo">${info}</small>`:''}${
       [m.a,m.b].map((id,i)=>html`<span class="fixtureTeam${m.winner===id?' won':''}"${data('from',link.from?.[i])}>${crowned(who(s,id),link.crown&&m.winner===id)}<b>${shown?shown[i]:'—'}</b></span>`)}`;
     const cls='fixture'+(live?' live':'');
@@ -155,18 +159,19 @@ const Board=(()=>{
   }
 
   // Standings as the page shows them; the screen pages through the same rows. In knock-out
-  // formats the bracket gives the places, so the table is only the statistics.
+  // formats the bracket gives the places (E.places, once there is a champion), and the table
+  // adds the statistics of all the matches.
   function standings(s,g){
     const knock=knockFormat(s),stats=E.table(s,g,knock),ranks=new Map();
     if(knock&&s.champion!==null){
-      E.podium(s).forEach((ids,i)=>ids.forEach(id=>ranks.set(id,i+1)));
+      for(const [id,place] of E.places(s))ranks.set(id,place);
       stats.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity));
     }
     const title=g?'Группа '+g:knock?'Статистика участников':s.format==='roundFinal'?'Таблица кругового этапа':'Турнирная таблица';
-    return {title,rows:stats.map((r,i)=>({place:knock?(ranks.get(r.id)??'—'):i+1,id:r.id,played:r.played,w:r.w,d:r.d,l:r.l,diff:r.f-r.a,pts:r.pts}))};
+    return {title,rows:stats.map((r,i)=>({place:knock?(ranks.get(r.id)??'—'):i+1,id:r.id,played:r.played,w:r.w,d:r.d,l:r.l,f:r.f,a:r.a,diff:r.f-r.a,pts:r.pts}))};
   }
-  const columns=['Место','Участник','Игры','Победы','Ничьи','Поражения','Разница','Очки'];
-  const cells=(s,r)=>[r.place,s.players[r.id],r.played,r.w,r.d,r.l,r.diff,r.pts];
+  const columns=['Место','Участник','Игры','Победы','Ничьи','Поражения','Забито','Пропущено','Разница','Очки'];
+  const cells=(s,r)=>[r.place,s.players[r.id],r.played,r.w,r.d,r.l,r.f,r.a,r.diff,r.pts];
   function table(s,g){
     const {title,rows}=standings(s,g);
     return panel(title,html`<div class="tablescroll"><table class="standings"><thead><tr>${columns.map(c=>html`<th>${c}</th>`)}</tr></thead><tbody>${
@@ -270,5 +275,5 @@ const Board=(()=>{
     const entry={tree,observer,draw,onWiden};
     return entry;
   }
-  return {who,bracket,standings,columns,cells,tableTab,connect,isLive,knockFormat};
+  return {who,bracket,standings,columns,cells,tableTab,connect,isLive,knockFormat,clock,running};
 })();

@@ -57,7 +57,7 @@ ${body}
     // Left column of every match: the court when the organizer set one, and the round. On cards
     // «Группа 1 · тур 2» goes on two lines; in lists it wraps where it must.
     const where=(m,cls)=>html`<span class="${cls}${m.court?'':' noCourt'}">${m.court?html`<b${m.court.length>4?raw(' class="long"'):''}>${m.court}</b>`:''}<small>${label(m.label,cls==='tvWhere'?'<br>':' · ')}</small></span>`;
-    const card=m=>html`<article class="tvMatch">${where(m,'tvWhere')}<div class="tvTeams">${[m.a,m.b].map((id,i)=>html`<div class="tvTeam"><span>${name(id)}</span><b>${m.live[i]}</b></div>`)}<small class="tvMeta"><span class="tvLiveTag">Идёт</span>${m.referee?html`<span>Судья: ${m.referee}</span>`:''}</small></div></article>`;
+    const card=m=>html`<article class="tvMatch">${where(m,'tvWhere')}<div class="tvTeams">${[m.a,m.b].map((id,i)=>html`<div class="tvTeam"><span>${name(id)}</span><b>${m.live[i]}</b></div>`)}<small class="tvMeta"><span class="tvLiveTag">Идёт${m.started?html` ${Board.clock(m)}`:''}</span>${m.referee?html`<span>Судья: ${m.referee}</span>`:''}</small></div></article>`;
     const row=m=>html`<li>${where(m,'tvC')}<span class="tvN home${m.winner===m.a?' won':''}">${name(m.a)}</span><span class="tvS">${m.score.join(' : ')}</span><span class="tvN${m.winner===m.b?' won':''}">${name(m.b)}</span></li>`;
     let main;
     if(ended){
@@ -123,7 +123,7 @@ ${body}
   // cut into columns of the rows that fit, two columns side by side when the screen is wide
   // enough, and the pages turn every 5 seconds. In group tournaments each column belongs to one
   // group, so two small groups share a page.
-  const standTable=(s,rows)=>html`<table class="tvStand"><colgroup><col class="place"><col><col span="6" class="num"></colgroup><thead><tr>${Board.columns.map(c=>html`<th>${c}</th>`)}</tr></thead><tbody>${
+  const standTable=(s,rows)=>html`<table class="tvStand"><colgroup><col class="place"><col><col span="8" class="num"></colgroup><thead><tr>${Board.columns.map(c=>html`<th>${c}</th>`)}</tr></thead><tbody>${
     rows.map(r=>html`<tr${r.place===1?raw(' class="lead"'):''}>${Board.cells(s,r).map(v=>html`<td>${v}</td>`)}</tr>`)}</tbody></table>`;
   const standColumn=(s,col)=>html`<div class="tvCol">${col.title?html`<h3>${col.title}</h3>`:''}${standTable(s,col.rows)}</div>`;
   function table(){
@@ -136,7 +136,7 @@ ${body}
       body.innerHTML=html`${all.map(col=>standColumn(s,col))}`;
       return;
     }
-    const em=parseFloat(getComputedStyle(body).fontSize),cols=body.clientWidth/em>=76?2:1;
+    const em=parseFloat(getComputedStyle(body).fontSize),cols=body.clientWidth/em>=86?2:1;
     body.style.setProperty('--cols',cols);
     // Long names wrap, so rows differ in height. Every table is laid out once at the width of a
     // page column, and each page column takes rows until the next one would not fit.

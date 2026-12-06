@@ -349,3 +349,54 @@ test("the server's check refuses what the engine never writes", () => {
   assert.ok(!validDoc({...doc, results: {"K2.1.0-1": {s: [1, 0]}}}), "a group in a knock-out key");
   assert.ok(!validDoc({...doc, name: "<b>" + "x".repeat(S.TEXT.name) + "</b>"}));
 });
+
+test("a running match keeps the time it started until its result", () => {
+  let doc = make("single", 4);
+  const key = open(doc)[0].key;
+  doc = E.setMatch(doc, key, {live: [0, 0]}, 1000);
+  assert.equal(doc.results[key].t, 1000);
+  assert.equal(state(doc).matches.find(m => m.key === key).started, 1000);
+  doc = E.setMatch(doc, key, {live: [2, 1]}, 5000);
+  assert.equal(doc.results[key].t, 1000, "a new score keeps the clock");
+  assert.ok(validDoc(doc));
+  assert.ok(!validDoc({...doc, results: {[key]: {live: [0, 0], t: -1}}}), "a start time before 1970");
+  const stopped = E.setMatch(doc, key, {live: null});
+  assert.equal(stopped.results[key], undefined);
+  const done = E.setResult(doc, key, 3, 1);
+  assert.equal(done.results[key].t, undefined);
+  assert.equal(done.results[key].live, undefined);
+});
+
+test("undoing a result brings the running match back and takes the new pairs apart", () => {
+  let doc = make("double", 4);
+  const [first, second] = open(doc);
+  doc = E.setMatch(doc, first.key, {live: [1, 0], court: "2"}, 1000);
+  const previous = structuredClone(doc.results[first.key]);
+  const before = state(doc).matches.length;
+  const saved = E.setResult(doc, first.key, 3, 0);
+  const formed = state(E.setResult(saved, second.key, 3, 0)).matches.length;
+  assert.ok(formed > before);
+  // Undo while the next pair has only a court and a running score: it comes apart.
+  let next = E.setResult(saved, second.key, 3, 0);
+  const pair = open(next).find(m => ![first.key, second.key].includes(m.key));
+  next = E.setMatch(next, pair.key, {live: [0, 0], court: "1"});
+  const undone = E.restore(next, first.key, previous);
+  assert.deepEqual(undone.results[first.key], previous);
+  assert.equal(undone.results[pair.key], undefined);
+  assert.ok(state(undone).matches.find(m => m.key === first.key).live);
+  // Once the next pair has a result, the undo is refused.
+  const played = E.setResult(next, pair.key, 3, 0);
+  assert.throws(() => E.restore(played, first.key, previous), /Отменить нельзя/);
+});
+
+test("knock-out formats place everyone once there is a champion", () => {
+  for (const format of ["single", "double"]) for (const n of [3, 5, 8, 9]) {
+    const s = state(playAll(make(format, n)));
+    const places = E.places(s);
+    assert.equal(places.size, n, format + " " + n);
+    assert.deepEqual([...places.values()].sort((a, b) => a - b), Array.from({length: n}, (_, i) => i + 1));
+    const podium = E.podium(s);
+    podium.forEach((ids, i) => { if (ids.length === 1) assert.equal(places.get(ids[0]), i + 1); });
+  }
+  assert.equal(E.places(state(make("double", 6))), null, "no champion yet");
+});

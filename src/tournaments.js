@@ -20,7 +20,7 @@ const MAX_PLAYERS = S.MAX_PLAYERS;
 const RESULT_KEY = S.RESULT_KEY;
 const T = S.TEXT;
 const DOC_FIELDS = new Set(["v", "name", "sport", "date", "dateEnd", "referee", "format", "points", "allowDraw", "tiebreak", "finalReset", "players", "seed", "seeds", "results", "finished"]);
-const RESULT_FIELDS = new Set(["s", "w", "d", "at", "live", "c", "r"]);
+const RESULT_FIELDS = new Set(["s", "w", "d", "at", "live", "t", "c", "r"]);
 
 const int = v => Number.isSafeInteger(v);
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
@@ -60,7 +60,8 @@ export function validDoc(d) {
       optional(r.s, pair) && optional(r.live, pair) && !(r.s && r.live) &&
       optional(r.w, v => v === +m[1] || v === +m[2]) && (r.w === undefined || (r.s && r.s[0] === r.s[1])) &&
       optional(r.d, v => Array.isArray(v) && v.length <= 100 && v.every(goals)) && (r.d === undefined || d.allowDraw) &&
-      optional(r.at, v => int(v) && v >= 0) && optional(r.c, text(T.court, 1)) && optional(r.r, text(T.referee, 1)) &&
+      optional(r.at, v => int(v) && v >= 0) && optional(r.t, v => int(v) && v >= 0) &&
+      optional(r.c, text(T.court, 1)) && optional(r.r, text(T.referee, 1)) &&
       !(r.s && r.s[0] === r.s[1] && !d.allowDraw);
   });
 }

@@ -15,7 +15,8 @@
 //            participants of the list were seeded in the draw (see seededDraw); absent otherwise.
 //   result: {s:[lo,hi] score, w: winner of a level knock-out score, d:[n…] earlier level scores
 //            that were replayed, at: when the result came in (in double elimination also the
-//            order in which the lower bracket pairs), live:[lo,hi], c: court, r: referee}
+//            order in which the lower bracket pairs), live:[lo,hi], t: when the running match
+//            started (newer documents only), c: court, r: referee}
 const ArenaEngine=(()=>{
   const S=globalThis.ArenaShared,VERSION=S.DOC_VERSION;
   const labels=S.FORMAT_LABELS;
@@ -221,7 +222,7 @@ const ArenaEngine=(()=>{
     if(r.c)m.court=r.c;
     if(r.r)m.referee=r.r;
     if(r.d?.length)m.draws=r.d.map(x=>[x,x]);
-    if(!r.s&&r.live)m.live=orient(m,r.live);
+    if(!r.s&&r.live){m.live=orient(m,r.live);if(r.t)m.started=r.t;}
   }
   function outcome(m,r){
     if(!r.s)return null;
@@ -332,10 +333,11 @@ const ArenaEngine=(()=>{
    *  the match for third place, then the play-off losers by the round they went out in, then the
    *  rest by their place in the group; level ones by their group results and then the draw. */
   function places(s){
-    if(s.champion==null||knockFormat(s.format))return null;
+    if(s.champion==null)return null;
     const loser=m=>m.winner===m.a?m.b:m.a;
     let order;
-    if(s.format==='round')order=table(s,null).map(r=>r.id);
+    if(knockFormat(s.format))order=knockPlaces(s,loser);
+    else if(s.format==='round')order=table(s,null).map(r=>r.id);
     else if(s.format==='roundFinal'){
       const final=s.matches.find(m=>m.phase==='final'),top=[final.winner,loser(final)];
       order=[...top,...table(s,null).map(r=>r.id).filter(id=>!top.includes(id))];
@@ -354,6 +356,26 @@ const ArenaEngine=(()=>{
       for(let pos=0;pos<=deepest;pos++)order.push(...level(rest.filter(id=>rows.get(id).pos===pos)));
     }
     return new Map(order.map((id,i)=>[id,i+1]));
+  }
+
+  /** Knock-out places: the podium, then everyone by how late they went out (the later, the
+   *  higher); those who went out in the same round of a bracket by their results in all their
+   *  matches (points, then the organizer's criteria without head-to-head), then the draw order.
+   *  Single elimination: the round of the main bracket. Double elimination: the column of the
+   *  lower bracket, where everyone goes out with the second loss. */
+  function knockPlaces(s,loser){
+    const order=podium(s).flat(),third=s.matches.find(m=>m.phase==='third');
+    // Single elimination: the loser of the match for third place is fourth.
+    if(third?.score)order.push(loser(third));
+    const placed=new Set(order);
+    const rows=new Map(table(s,null,true).map(r=>[r.id,r])),seedOrder=new Map(s.seed.map((id,i)=>[id,i]));
+    const keys=['pts',...s.tiebreak.filter(k=>k!=='h2h')],value={pts:q=>q.pts,diff:q=>q.f-q.a,for:q=>q.f,wins:q=>q.w};
+    const level=list=>list.sort((x,y)=>{for(const k of keys){const d=value[k](rows.get(y))-value[k](rows.get(x));if(d)return d;}return seedOrder.get(x)-seedOrder.get(y);});
+    const out=s.matches.filter(m=>m.score&&(s.format==='double'?m.group==='2':m.phase==='knock'));
+    const rounds=[...new Set(out.map(m=>m.round))].sort((a,b)=>b-a);
+    for(const round of rounds)order.push(...level(out.filter(m=>m.round===round).map(loser).filter(id=>!placed.has(id))));
+    const rest=s.seed.filter(id=>!order.includes(id));
+    return [...order,...level(rest)];
   }
 
   /** The progress of a tournament: matches played and the matches its format will need (double
@@ -412,7 +434,7 @@ const ArenaEngine=(()=>{
   const lowFirst=(m,v)=>m.a<m.b?[v[0],v[1]]:[v[1],v[0]];
   const goals=v=>Number.isSafeInteger(v)&&v>=0;
   /** Court, referee and the running score of a match; a value left undefined stays as it was. */
-  function setMatch(doc,key,{court,referee,live}={}){
+  function setMatch(doc,key,{court,referee,live}={},now=Date.now()){
     const s=derive(doc),m=s.matches.find(x=>x.key===key);
     if(!m)throw Error('Матч не найден. Обновите страницу.');
     // A participant plays one match at a time.
@@ -424,8 +446,13 @@ const ArenaEngine=(()=>{
     if(court!==undefined){if(court)r.c=court;else delete r.c;}
     if(referee!==undefined){if(referee)r.r=referee;else delete r.r;}
     if(live!==undefined){
-      if(live===null||m.score)delete r.live;
-      else{if(!live.every(goals))throw Error('Введите целый неотрицательный счёт.');r.live=lowFirst(m,live);}
+      if(live===null||m.score){delete r.live;delete r.t;}
+      else{
+        if(!live.every(goals))throw Error('Введите целый неотрицательный счёт.');
+        // The clock of the match starts when it starts; a new score keeps it.
+        if(!m.live)r.t=now;
+        r.live=lowFirst(m,live);
+      }
     }
     if(Object.keys(r).length)next.results[key]=r;else delete next.results[key];
     return next;
@@ -437,7 +464,7 @@ const ArenaEngine=(()=>{
     if(![a,b].every(goals))throw Error('Введите целый неотрицательный счёт.');
     if(a===b&&!doc.allowDraw)throw Error('Ничья отключена. Укажите счёт, при котором определён победитель.');
     const next=clone(doc),r=next.results[key]??{};
-    delete r.live;
+    delete r.live;delete r.t;
     if(a===b&&m.phase!=='league'&&tie===null){
       (r.d??=[]).push(a);delete r.s;delete r.w;delete r.at;
     }else{
@@ -452,6 +479,14 @@ const ArenaEngine=(()=>{
     next.results[key]=r;
     return settle(next,'Этот результат меняет состав уже сыгранной встречи следующего этапа. Прежний счёт сохранён.');
   }
+  /** Puts back what a match had before its result was saved (previous: its stored result then,
+   *  or null): the pairs that result formed come apart, with their courts, referees and running
+   *  scores. Refused when one of those pairs already has a result. */
+  function restore(doc,key,previous){
+    const next=clone(doc);
+    if(previous)next.results[key]=clone(previous);else delete next.results[key];
+    return settle(next,'Отменить нельзя: в следующем этапе уже сыгран матч с участием этих игроков.');
+  }
   /** New details, points, tie-break order or extra-final choice. Draws can be switched only
    *  before the first match. */
   function configure(doc,changes){
@@ -465,12 +500,12 @@ const ArenaEngine=(()=>{
   /** Closes the results (running scores are dropped) or opens them again. */
   function finish(doc,flag=true){
     const next=clone(doc);next.finished=flag;
-    if(flag)for(const [key,r] of Object.entries(next.results)){delete r.live;if(!Object.keys(r).length)delete next.results[key];}
+    if(flag)for(const [key,r] of Object.entries(next.results)){delete r.live;delete r.t;if(!Object.keys(r).length)delete next.results[key];}
     return next;
   }
 
   return {VERSION,KEY,SEEDS,seedCount,labels,defaultPoints,maxPlayers,tiebreakLabels,defaultTiebreak,roundName,afterByes,playoffDraw,knockFormat,
-    create,derive,table,podium,places,progress,busy,started,redraw,setMatch,setResult,configure,rename,finish};
+    create,derive,table,podium,places,progress,busy,started,redraw,setMatch,setResult,restore,configure,rename,finish};
 })();
 // The tests (tests/) and the Worker import this file; they find the engine here.
 globalThis.ArenaEngine=ArenaEngine;

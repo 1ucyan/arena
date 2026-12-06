@@ -72,7 +72,7 @@ actions.create=button=>{
 let collect=null;   // keeps the open step's fields in the draft before «Назад»
 actions.back=button=>{collect?.();[,stepDetails,stepPlayers][button.dataset.to]();};
 const backButton=to=>html`<button type="button" class="secondary" data-act="back" data-to="${to}">Назад</button>`;
-const sports=html`<datalist id="sports">${['Футбол','Баскетбол','Волейбол','Теннис','Настольный теннис','Бадминтон','Хоккей','Единоборства'].map(s=>html`<option>${s}</option>`)}</datalist>`;
+const sports=html`<datalist id="sports">${['Футбол','Бильярд','Баскетбол','Волейбол','Теннис','Настольный теннис','Бадминтон','Хоккей','Единоборства'].map(s=>html`<option>${s}</option>`)}</datalist>`;
 
 function detailFields(m,withCount,format){
   const points=m.points??E.defaultPoints;
@@ -127,10 +127,13 @@ function readDetails(form){
   if(!d.sport||!d.name)throw Error('Заполните все поля.');
   const points={win:Number(d.win),draw:Number(d.draw),loss:Number(d.loss)};
   if(!Object.values(points).every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=10))throw Error('Введите целое число очков от 0 до 10 за каждый результат.');
-  if(new Set(Object.values(points)).size<3)throw Error('Очки за победу, ничью и поражение должны различаться.');
+  // Without draws the points for a draw are never given, so only a win and a loss must differ.
+  const allowDraw=form.elements.allowDraw.checked;
+  if(allowDraw&&new Set(Object.values(points)).size<3)throw Error('Очки за победу, ничью и поражение должны различаться.');
+  if(!allowDraw&&points.win===points.loss)throw Error('Очки за победу и поражение должны различаться.');
   if(!d.date!==!d.dateEnd)throw Error('Укажите обе даты — начала и окончания турнира — или оставьте обе пустыми.');
   if(d.dateEnd<d.date)throw Error('Дата окончания не может быть раньше даты начала.');
-  return {sport:d.sport,name:d.name,date:d.date,dateEnd:d.dateEnd,referee:d.referee,points,allowDraw:form.elements.allowDraw.checked};
+  return {sport:d.sport,name:d.name,date:d.date,dateEnd:d.dateEnd,referee:d.referee,points,allowDraw};
 }
 /** Names must be filled in and differ, or the tables could not tell the participants apart. */
 function checkNames(names){

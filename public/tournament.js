@@ -124,7 +124,7 @@ actions.tab=button=>{if(tab===button.dataset.tab)return;tab=button.dataset.tab;$
 
 function matchStatus(s,m){
   if(m.score)return m.winner===null?'Ничья':m.score[0]===m.score[1]?'Тай-брейк: '+s.players[m.winner]:'Завершён';
-  return Board.isLive(m)?html`<span class="liveTag">Идёт</span>`:m.draws?.length?'Переигровка':'Ожидается';
+  return Board.isLive(m)?html`<span class="liveTag">${Board.running(m)}</span>`:m.draws?.length?'Переигровка':'Ожидается';
 }
 function matchRow(s,m,editable){
   const live=Board.isLive(m),shown=m.score??(live?m.live:null),status=matchStatus(s,m);
@@ -158,7 +158,7 @@ actions.match=button=>{
   // The result button comes first in the form, so Enter saves the result.
   const main=m.score?html`<button class="primary" name="action" value="final">Исправить результат</button>`
     :html`<button class="primary" name="action" value="final">${live?'Завершить матч':'Сохранить результат'}</button>${busy?'':html`<button class="secondary" name="action" value="live">${live?'Обновить счёт':'Начать матч'}</button>`}`;
-  Dialog.open({label:m.label,title:'Матч',body:html`<p class="matchState">Статус: <b>${m.score?'Завершён':live?html`<span class="liveTag">Идёт</span>`:'Не начат'}</b></p>${
+  Dialog.open({label:m.label,title:'Матч',body:html`<p class="matchState">Статус: <b>${m.score?'Завершён':live?html`<span class="liveTag">${Board.running(m)}</span>`:'Не начат'}</b></p>${
     busy?html`<p class="small note">Начать матч нельзя: «${s.players[busy.player]}» сейчас играет другой матч (${busy.match.label}${busy.match.court?', площадка '+busy.match.court:''}).</p>`:''}${
     m.draws?.length?html`<p class="small">Предыдущие ничьи: ${m.draws.map(d=>d.join(' : ')).join(', ')}. Введите счёт переигровки.</p>`:''}
 <form data-form="score" data-key="${m.key}"><div class="columns">${field('Площадка','court','text',m.court,{attrs:'maxlength="30" placeholder="Например, 1" autocomplete="off"',required:false})}${field('Судья матча','referee','text',m.referee,{attrs:'maxlength="150" list="referees" placeholder="Имя и фамилия" autocomplete="off"',required:false})}</div>
@@ -185,12 +185,42 @@ forms.score=(form,submitter)=>run(submitter??$('.primary',form),async()=>{
   const before=active.state,wasLive=Board.isLive(before.matches.find(x=>x.key===key));
   const live=action==='live'?[readScore(d.get('a')),readScore(d.get('b'))]:action==='stop'?null:undefined;
   let next=E.setMatch(active.doc,key,{court:text('court'),referee:text('referee'),live});
+  // What the match had just before its result (with the court and referee of this form): an
+  // undo puts it back.
+  const previous=next.results[key]?structuredClone(next.results[key]):null;
   if(action==='final')next=E.setResult(next,key,readScore(d.get('a')),readScore(d.get('b')),d.get('tie')?Number(d.get('tie')):null);
   await save(next);Dialog.close();render();
   if(action!=='final'){notify(action==='live'?(wasLive?'Счёт обновлён':'Матч начался'):action==='stop'?'Матч возвращён в ожидание':'Площадка и судья сохранены');return;}
-  const after=active.state;
+  const after=active.state,m=after.matches.find(x=>x.key===key);
+  offerUndo(key,previous,m?.score?'Результат сохранён: '+after.players[m.a]+' '+m.score.join(' : ')+' '+after.players[m.b]:'Ничья сохранена. Откройте эту пару для переигровки.');
   if(after.champion!==null&&JSON.stringify(E.podium(before))!==JSON.stringify(E.podium(after)))showPodium(after);
-  else notify(after.matches.find(x=>x.key===key)?.score?'Результат сохранён':'Ничья сохранена. Откройте эту пару для переигровки.');
+});
+
+// ─── Undo of a result: for a minute after it is saved, on the device that saved it ──────────
+// The match gets back what it had (a running match runs on with its score and clock), and the
+// pairs the result formed come apart. Refused once one of those pairs has a result of its own,
+// or when the result has been changed since (on this or another device).
+const UNDO_TIME=60000;
+let undo=null,undoTimer=0;
+function offerUndo(key,previous,message){
+  undo={id:active.id,key,previous,saved:structuredClone(active.doc.results[key]??null),until:Date.now()+UNDO_TIME};
+  $('#undoText').textContent=message;
+  clearInterval(undoTimer);undoTimer=setInterval(showUndo,1000);showUndo();
+}
+function dropUndo(){undo=null;clearInterval(undoTimer);undoTimer=0;$('#undoBar').hidden=true;}
+function showUndo(){
+  const left=undo?undo.until-Date.now():0;
+  if(!undo||left<=0||view!=='board'||active?.id!==undo.id||!canEdit()){dropUndo();return;}
+  $('#undoBtn').textContent='Отменить результат · '+elapsed(0,left);
+  $('#undoBar').hidden=false;
+}
+actions.undoResult=button=>run(button,async()=>{
+  if(!undo||Date.now()>undo.until||active?.id!==undo.id){dropUndo();throw Error('Отменить результат можно только в течение минуты после сохранения.');}
+  const {key,previous,saved}=undo;
+  if(JSON.stringify(active.doc.results[key]??null)!==JSON.stringify(saved)){dropUndo();throw Error('Результат этого матча уже изменён, отменить нельзя.');}
+  const next=E.restore(active.doc,key,previous);
+  await save(next);dropUndo();Dialog.close();render();
+  notify(Board.isLive(active.state.matches.find(x=>x.key===key)??{})?'Результат отменён, матч снова идёт':'Результат отменён');
 });
 
 // ─── Organizer: settings, names, a new draw, finishing and the archive ─────────────────────

@@ -8,7 +8,7 @@ function protocolData(s){
   const status=active.archived?'В архиве':s.finished?'Завершён':s.champion!==null?'Победитель определён':'Идёт';
   const facts=[['Вид спорта',s.sport],['Формат',E.labels[s.format]],...(s.date?[[periodTitle(s.date,s.dateEnd),periodLabel(s.date,s.dateEnd)]]:[]),['Главный судья',s.referee||'—'],
     ['Участников',s.players.length],['Сыграно матчей',played],['Очки: победа / ничья / поражение',s.points.win+' / '+s.points.draw+' / '+s.points.loss],['Статус',status]];
-  // Places: everyone in the formats with tables, the podium in the knock-out ones.
+  // Places of everyone once there is a champion (E.places); the podium otherwise.
   const map=E.places(s),places=[];
   if(map)[...map].sort((a,b)=>a[1]-b[1]).forEach(([id,place])=>places.push([place,name(id)]));
   else E.podium(s).forEach((ids,i)=>ids.forEach(id=>places.push([i+1,name(id)])));
@@ -31,7 +31,7 @@ function protocolPage(){
 <article class="protocol"><p class="protocolKicker">Протокол соревнования</p><h1>${s.name}</h1>
 <dl class="protocolFacts">${d.facts.map(([k,v])=>html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
 <section><h2>Итоговые места</h2>${d.places.length?protocolTable(['Место','Участник'],d.places):html`<p class="small">Победитель ещё не определён.</p>`}</section>
-${d.tables.map(tb=>html`<section><h2>${tb.title}</h2>${protocolTable(Board.columns,tb.rows,[0,2,3,4,5,6,7])}</section>`)}
+${d.tables.map(tb=>html`<section><h2>${tb.title}</h2>${protocolTable(Board.columns,tb.rows,[0,2,3,4,5,6,7,8,9])}</section>`)}
 <section><h2>Матчи</h2>${d.matches.length?d.matches.map(st=>html`<h3>${st.label}</h3>${protocolTable(MATCH_COLUMNS,st.rows,[0,2])}`):html`<p class="small">Матчей пока нет.</p>`}</section>
 <footer class="signatures"><p><span>Главный судья</span><i></i><span>/ ${s.referee||blank} /</span></p><p><span>Главный секретарь</span><i></i><span>/ ${blank} /</span></p>
 <p class="small">Протокол сформирован ${new Date().toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}.</p></footer></article>`;
@@ -41,7 +41,7 @@ function protocolSheets(){
   const summary={name:'Протокол',widths:[34,40],center:[0],rows:[{cells:[s.name],style:'title'},{cells:['Протокол соревнования']},{cells:[]},
     ...d.facts.map(([k,v])=>({cells:[k,v]})),{cells:[]},{cells:['Итоговые места'],style:'bold'},
     ...(d.places.length?table([{cells:['Место','Участник'],style:'head'},...d.places.map(r=>({cells:r}))]):[{cells:['Победитель ещё не определён']}])]};
-  const tables=d.tables.map(tb=>({name:tb.title,widths:[8,34,8,9,8,11,9,8],center:[0,2,3,4,5,6,7],rows:table([{cells:Board.columns,style:'head'},...tb.rows.map(r=>({cells:r}))])}));
+  const tables=d.tables.map(tb=>({name:tb.title,widths:[8,34,8,9,8,11,9,11,9,8],center:[0,2,3,4,5,6,7,8,9],rows:table([{cells:Board.columns,style:'head'},...tb.rows.map(r=>({cells:r}))])}));
   const matches={name:'Матчи',widths:[26,5,30,9,30,36,11,24],center:[1,3],rows:table([{cells:['Этап',...MATCH_COLUMNS],style:'head'},...d.matches.flatMap(st=>st.rows.map(r=>({cells:[st.label,...r]})))])};
   return [summary,...tables,matches];
 }

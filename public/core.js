@@ -87,6 +87,13 @@ document.addEventListener('submit',ev=>{
 document.addEventListener('change',ev=>{const fn=changes[ev.target.dataset.change];if(fn)fn(ev.target,ev);});
 
 let noticeTimer=0;
+/** Minutes and seconds since a moment (hours too after the first hour), never below zero. */
+function elapsed(since,now=Date.now()){
+  const total=Math.max(0,Math.floor((now-since)/1000)),h=Math.floor(total/3600),m=Math.floor(total/60)%60,sec=String(total%60).padStart(2,'0');
+  return h?h+':'+String(m).padStart(2,'0')+':'+sec:m+':'+sec;
+}
+// Every running match clock on the page (data-since) moves on each second.
+setInterval(()=>{const now=Date.now();for(const el of document.querySelectorAll('[data-since]'))el.textContent=elapsed(Number(el.dataset.since),now);},1000);
 function notify(text){
   const out=$('#notice');clearTimeout(noticeTimer);
   out.textContent=text;out.hidden=false;noticeTimer=setTimeout(()=>{out.hidden=true;},4000);

@@ -182,6 +182,12 @@ nav{display:flex;gap:10px}
 .filepick{position:relative;overflow:hidden;cursor:pointer}
 .filepick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .filepick:focus-within{outline:3px solid var(--ball);outline-offset:3px}
+#undoBar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:21;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;width:max-content;max-width:94vw;padding:10px 12px 10px 20px;border-radius:24px;background:var(--toast);color:var(--toast-ink);font-weight:600;box-shadow:var(--shadow)}
+#undoBar[hidden]{display:none}
+#undoText{overflow-wrap:anywhere}
+.undoBtn{flex:none;padding:8px 16px;border-radius:var(--pill);background:var(--action);color:#fff;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#undoBar:not([hidden])~#notice{bottom:auto;top:24px}
+.matchClock{font-variant-numeric:tabular-nums;font-weight:700}
 #notice{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;width:max-content;max-width:92vw;padding:12px 20px;border-radius:var(--pill);background:var(--toast);color:var(--toast-ink);font-weight:600;box-shadow:var(--shadow)}
 
 /* 4 ─ Home: the formats, as in the template (cards.zip) */
@@ -336,6 +342,8 @@ dialog .fieldQuestion{color:var(--ink)}
 .scoreCounter button:hover{background:var(--action);color:var(--on-ball)}
 .scoreCounter button:focus-visible{outline-offset:-3px}
 #tie{margin-top:18px}
+.matchActions{gap:14px 24px}
+.matchActions>button{flex:1 1 0;min-width:max-content}
 .matchActions .secondary{order:-1}
 .minorActions{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:12px}
 /* Access and sharing */
@@ -876,7 +884,7 @@ body.tv #secondary>button{margin:3vh 5vw}
  .tvList li{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
  .tvList .tvC{grid-column:1/-1;display:flex;justify-content:center;gap:.5em;align-items:baseline}
  .tvCol{overflow-x:auto}
- .tvStand{min-width:38em}
+ .tvStand{min-width:46em}
 }
 
 /* 11 ─ Narrow screens, motion, print */
@@ -951,7 +959,7 @@ body.tv #secondary>button{margin:3vh 5vw}
  .protocol h2,.protocol h3{break-after:avoid}
  .signatures{break-inside:avoid}
  .signatures p{color:var(--print-ink)}.signatures i{border-color:var(--print-ink)}
- body>header,.tabs,.headTools,.boardHint,#notice,.roleBar,.tabTools,.resultSide b{display:none}
+ body>header,.tabs,.headTools,.boardHint,#notice,#undoBar,.roleBar,.tabTools,.resultSide b{display:none}
  body{background:var(--print-paper)}
  #secondary{padding:0}
  .scoreHeader{color:var(--print-navy);background:none;border:2px solid var(--print-navy)}
